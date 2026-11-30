@@ -1,27 +1,26 @@
-﻿services:
+# One-command local run:  docker compose up --build
+# No .env and no API keys are needed: the app falls back to its offline demo
+# mode and file-based stores. Optional: cp .env.example .env and add keys.
+services:
   api:
     build:
       context: .
       dockerfile: backend/Dockerfile
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false
     environment:
       ENVIRONMENT: development
-      VECTOR_STORE_BACKEND: qdrant
-      GRAPH_STORE_BACKEND: neo4j
-      QDRANT_URL: http://qdrant:6333
-      NEO4J_URI: bolt://neo4j:7687
-      NEO4J_PASSWORD: proxy-password
+      VECTOR_STORE_BACKEND: jsonl
+      GRAPH_STORE_BACKEND: jsonl
       REDIS_URL: redis://redis:6379/0
+      PORT: "8000"
     ports:
       - "8000:8000"
     volumes:
       - ./knowledge:/app/knowledge:ro
       - ./datasets:/app/datasets
     depends_on:
-      qdrant:
-        condition: service_healthy
-      neo4j:
-        condition: service_healthy
       redis:
         condition: service_healthy
     restart: unless-stopped
@@ -38,41 +37,8 @@
       - api
     restart: unless-stopped
 
-  qdrant:
-    image: qdrant/qdrant:latest
-    ports:
-      - "6333:6333"
-      - "6334:6334"
-    volumes:
-      - qdrant_data:/qdrant/storage
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:6333/collections || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    restart: unless-stopped
-
-  neo4j:
-    image: neo4j:5-community
-    ports:
-      - "7474:7474"
-      - "7687:7687"
-    environment:
-      NEO4J_AUTH: neo4j/proxy-password
-      NEO4J_PLUGINS: '["apoc"]'
-    volumes:
-      - neo4j_data:/data
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:7474 || exit 1"]
-      interval: 15s
-      timeout: 10s
-      retries: 8
-    restart: unless-stopped
-
   redis:
     image: redis:7-alpine
-    ports:
-      - "6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -80,6 +46,20 @@
       retries: 5
     restart: unless-stopped
 
-volumes:
-  qdrant_data:
-  neo4j_data:
+  # Optional heavy stores; only started with: docker compose --profile full up
+  qdrant:
+    profiles: ["full"]
+    image: qdrant/qdrant:latest
+    ports:
+      - "6333:6333"
+    restart: unless-stopped
+
+  neo4j:
+    profiles: ["full"]
+    image: neo4j:5-community
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    environment:
+      NEO4J_AUTH: neo4j/proxy-password
+    restart: unless-stopped
